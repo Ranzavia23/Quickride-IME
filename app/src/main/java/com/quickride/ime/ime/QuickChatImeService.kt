@@ -2,6 +2,8 @@ package com.quickride.ime.ime
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.Drawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
@@ -16,6 +18,7 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.ImageButton
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -42,7 +45,26 @@ class QuickChatImeService : InputMethodService() {
     private var templates: List<QuickTemplate> = emptyList()
     private var preferences: ImePreferences = ImePreferences()
     private var currentPage: Int = 0
+    private var currentActionType: ImeActionType = ImeActionType.ENTER_ONLY
     private var lastEditorInfo: EditorInfo? = null
+
+    private var appliedThemeMode: KeyboardThemeMode? = null
+    private var appliedUppercase: Boolean? = null
+    private var appliedShiftState: ShiftState? = null
+    private var appliedActionType: ImeActionType? = null
+    private var cachedDrawables: CachedThemeDrawables? = null
+
+    private class CachedThemeDrawables(
+        val shiftLowerBg: Drawable,
+        val shiftOnceBg: Drawable,
+        val shiftCapsBg: Drawable,
+        val quickChatActionAccentBg: Drawable,
+        val quickChatActionDisabledBg: Drawable,
+        val qwertyActionAccentBg: Drawable,
+        val qwertyActionNeutralBg: Drawable,
+        val symbolsActionAccentBg: Drawable,
+        val symbolsActionNeutralBg: Drawable,
+    )
 
     override fun onCreate() {
         super.onCreate()
@@ -52,12 +74,14 @@ class QuickChatImeService : InputMethodService() {
     override fun onCreateInputView(): View {
         val viewBinding = KeyboardQuickChatBinding.inflate(layoutInflater)
         binding = viewBinding
+        resetRenderCaches()
 
         configureWindowInsets(viewBinding.keyboardRoot)
         wireQuickChatControls(viewBinding)
         wireQwertyControls(viewBinding)
         wireSymbolsControls(viewBinding)
 
+        currentActionType = ImeActionResolver.resolveActionType(currentInputEditorInfo?.imeOptions ?: 0)
         reloadStateAndRender()
         return viewBinding.root
     }
@@ -74,6 +98,7 @@ class QuickChatImeService : InputMethodService() {
             deleteHandler.clearHistory()
         }
 
+        currentActionType = ImeActionResolver.resolveActionType(info?.imeOptions ?: 0)
         reloadStateAndRender()
         binding?.keyboardRoot?.let { ViewCompat.requestApplyInsets(it) }
     }
@@ -90,7 +115,16 @@ class QuickChatImeService : InputMethodService() {
         cancelPendingAutoSwitch()
         stopBackspaceRepeat()
         binding = null
+        resetRenderCaches()
         super.onDestroy()
+    }
+
+    private fun resetRenderCaches() {
+        appliedThemeMode = null
+        appliedUppercase = null
+        appliedShiftState = null
+        appliedActionType = null
+        cachedDrawables = null
     }
 
     private fun configureWindowInsets(rootView: View) {
@@ -139,8 +173,9 @@ class QuickChatImeService : InputMethodService() {
         }
 
         viewBinding.btnSend.setOnClickListener { view ->
+            if (!view.isEnabled) return@setOnClickListener
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            triggerManualSend()
+            triggerQuickChatAction()
         }
 
         viewBinding.btnPrevPage.setOnClickListener { view ->
@@ -163,14 +198,12 @@ class QuickChatImeService : InputMethodService() {
 
     private fun wireQwertyControls(viewBinding: KeyboardQuickChatBinding) {
         for ((button, baseLetter) in qwertyLetterButtons(viewBinding)) {
-            button.setOnClickListener { view ->
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            attachInstantKeyTouch(button) {
                 onQwertyLetterTapped(baseLetter)
             }
         }
 
-        viewBinding.btnShift.setOnClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        attachInstantKeyTouch(viewBinding.btnShift) {
             modeController.onShiftTap(SystemClock.elapsedRealtime())
             updateQwertyKeyCaseAndShift()
         }
@@ -187,8 +220,7 @@ class QuickChatImeService : InputMethodService() {
             switchInternalMode(KeyboardViewMode.SYMBOLS)
         }
 
-        viewBinding.btnQwertySpace.setOnClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        attachInstantKeyTouch(viewBinding.btnQwertySpace) {
             commitManualText(" ")
         }
 
@@ -199,14 +231,13 @@ class QuickChatImeService : InputMethodService() {
 
         viewBinding.btnQwertySend.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            triggerManualSend()
+            triggerTypingAction()
         }
     }
 
     private fun wireSymbolsControls(viewBinding: KeyboardQuickChatBinding) {
         for ((button, symbolText) in symbolButtons(viewBinding)) {
-            button.setOnClickListener { view ->
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            attachInstantKeyTouch(button) {
                 commitManualText(symbolText)
             }
         }
@@ -223,8 +254,7 @@ class QuickChatImeService : InputMethodService() {
             switchInternalMode(KeyboardViewMode.QWERTY)
         }
 
-        viewBinding.btnSymbolsSpace.setOnClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        attachInstantKeyTouch(viewBinding.btnSymbolsSpace) {
             commitManualText(" ")
         }
 
@@ -235,13 +265,55 @@ class QuickChatImeService : InputMethodService() {
 
         viewBinding.btnSymbolsSend.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            triggerManualSend()
+            triggerTypingAction()
         }
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun attachRepeatableBackspace(button: Button) {
+    private fun attachInstantKeyTouch(view: View, onPress: () -> Unit) {
+        // Commit on ACTION_DOWN for zero-lag typing while keeping performClick() safe for accessibility.
+        var handledByTouch = false
+        view.setOnClickListener {
+            if (handledByTouch) {
+                handledByTouch = false
+                return@setOnClickListener
+            }
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            onPress()
+        }
+        view.setOnTouchListener { target, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    handledByTouch = true
+                    target.drawableHotspotChanged(event.x, event.y)
+                    target.isPressed = true
+                    target.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    onPress()
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    target.isPressed = false
+                    target.performClick()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    handledByTouch = false
+                    target.isPressed = false
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachRepeatableBackspace(button: ImageButton) {
+        var handledByTouch = false
         button.setOnClickListener { view ->
+            if (handledByTouch) {
+                handledByTouch = false
+                return@setOnClickListener
+            }
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             deleteSingleCharacter()
         }
@@ -249,6 +321,7 @@ class QuickChatImeService : InputMethodService() {
         button.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    handledByTouch = true
                     view.drawableHotspotChanged(event.x, event.y)
                     view.isPressed = true
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -256,7 +329,14 @@ class QuickChatImeService : InputMethodService() {
                     startBackspaceRepeat(view)
                     true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP -> {
+                    view.isPressed = false
+                    stopBackspaceRepeat()
+                    view.performClick()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    handledByTouch = false
                     view.isPressed = false
                     stopBackspaceRepeat()
                     true
@@ -291,10 +371,14 @@ class QuickChatImeService : InputMethodService() {
         templates = repository.getTemplates()
         preferences = repository.getPreferences()
         currentPage = QuickRideRepository.clampPage(currentPage, templates.size)
-        applyTheme(ImeThemePalette.forMode(preferences.themeMode))
+
+        val palette = ImeThemePalette.forMode(preferences.themeMode)
+        val themeChanged = applyThemeIfNeeded(palette)
+        syncNavigationBarAppearance(palette)
+        applyActionButtonsIfNeeded(palette, force = themeChanged)
         renderCurrentPage()
         renderActiveModeVisibility()
-        updateQwertyKeyCaseAndShift()
+        updateQwertyKeyCaseAndShift(forceShift = themeChanged)
     }
 
     private fun switchInternalMode(newMode: KeyboardViewMode) {
@@ -317,8 +401,87 @@ class QuickChatImeService : InputMethodService() {
             if (modeController.mode == KeyboardViewMode.SYMBOLS) View.VISIBLE else View.GONE
     }
 
-    private fun applyTheme(palette: ImeThemePalette) {
-        val viewBinding = binding ?: return
+    private fun applyThemeIfNeeded(palette: ImeThemePalette): Boolean {
+        val viewBinding = binding ?: return false
+        if (appliedThemeMode == preferences.themeMode && cachedDrawables != null) {
+            return false
+        }
+
+        appliedThemeMode = preferences.themeMode
+        cachedDrawables = CachedThemeDrawables(
+            shiftLowerBg = palette.buildInsetKeyBackground(
+                context = this,
+                fillColor = palette.utilityNeutralFill,
+                borderColor = palette.utilityNeutralBorder,
+                rippleColor = palette.keyRipple,
+                cornerRadiusDp = 8f,
+                strokeWidthDp = 1.5f,
+            ),
+            shiftOnceBg = palette.buildInsetKeyBackground(
+                context = this,
+                fillColor = palette.shiftOnceFill,
+                borderColor = palette.shiftOnceBorder,
+                rippleColor = palette.keyRipple,
+                cornerRadiusDp = 8f,
+                strokeWidthDp = 2f,
+            ),
+            shiftCapsBg = palette.buildInsetKeyBackground(
+                context = this,
+                fillColor = palette.sendFill,
+                borderColor = palette.sendBorder,
+                rippleColor = palette.sendRipple,
+                cornerRadiusDp = 8f,
+                strokeWidthDp = 1.5f,
+            ),
+            quickChatActionAccentBg = palette.buildKeyBackground(
+                context = this,
+                fillColor = palette.sendFill,
+                borderColor = palette.sendBorder,
+                rippleColor = palette.sendRipple,
+                cornerRadiusDp = 8f,
+                strokeWidthDp = 1.5f,
+            ),
+            quickChatActionDisabledBg = palette.buildKeyBackground(
+                context = this,
+                fillColor = palette.disabledFill,
+                borderColor = palette.disabledBorder,
+                rippleColor = palette.keyRipple,
+                cornerRadiusDp = 8f,
+                strokeWidthDp = 1f,
+            ),
+            qwertyActionAccentBg = palette.buildInsetKeyBackground(
+                context = this,
+                fillColor = palette.sendFill,
+                borderColor = palette.sendBorder,
+                rippleColor = palette.sendRipple,
+                cornerRadiusDp = 8f,
+                strokeWidthDp = 1.5f,
+            ),
+            qwertyActionNeutralBg = palette.buildInsetKeyBackground(
+                context = this,
+                fillColor = palette.utilityNeutralFill,
+                borderColor = palette.utilityNeutralBorder,
+                rippleColor = palette.keyRipple,
+                cornerRadiusDp = 8f,
+                strokeWidthDp = 1.5f,
+            ),
+            symbolsActionAccentBg = palette.buildInsetKeyBackground(
+                context = this,
+                fillColor = palette.sendFill,
+                borderColor = palette.sendBorder,
+                rippleColor = palette.sendRipple,
+                cornerRadiusDp = 8f,
+                strokeWidthDp = 1.5f,
+            ),
+            symbolsActionNeutralBg = palette.buildInsetKeyBackground(
+                context = this,
+                fillColor = palette.utilityNeutralFill,
+                borderColor = palette.utilityNeutralBorder,
+                rippleColor = palette.keyRipple,
+                cornerRadiusDp = 8f,
+                strokeWidthDp = 1.5f,
+            ),
+        )
 
         viewBinding.keyboardRoot.setBackgroundColor(palette.rootBackground)
         viewBinding.utilityDivider.setBackgroundColor(palette.dividerColor)
@@ -326,8 +489,6 @@ class QuickChatImeService : InputMethodService() {
         viewBinding.symbolsDivider.setBackgroundColor(palette.dividerColor)
         viewBinding.tvPageIndicator.setTextColor(palette.secondaryText)
         viewBinding.tvEmptyState.setTextColor(palette.secondaryText)
-
-        syncNavigationBarAppearance(palette)
 
         for (button in templateButtons(viewBinding)) {
             button.background = palette.buildKeyBackground(
@@ -341,31 +502,130 @@ class QuickChatImeService : InputMethodService() {
             button.setTextColor(palette.keyText)
         }
 
-        styleNeutralUtilityButton(viewBinding.btnSwitchAbc, palette)
-        styleDeleteButton(viewBinding.btnDelete, palette)
-        styleSendButton(viewBinding.btnSend, palette)
+        styleQuickChatNeutralButton(viewBinding.btnSwitchAbc, palette)
+        styleQuickChatDeleteButton(viewBinding.btnDelete, palette)
 
-        for ((button, _) in qwertyLetterButtons(viewBinding)) {
-            styleCharacterKey(button, palette)
+        for ((button, baseLetter) in qwertyLetterButtons(viewBinding)) {
+            val insetLeftDp = if (baseLetter == "a") EDGE_KEY_OUTER_INSET_DP else KEY_INSET_H_DP
+            val insetRightDp = if (baseLetter == "l") EDGE_KEY_OUTER_INSET_DP else KEY_INSET_H_DP
+            styleInsetCharacterKey(
+                button = button,
+                palette = palette,
+                insetLeftDp = insetLeftDp,
+                insetRightDp = insetRightDp,
+            )
         }
-        styleDeleteButton(viewBinding.btnQwertyBackspace, palette)
-        styleQuickReturnButton(viewBinding.btnQwertyToQuick, palette)
-        styleNeutralUtilityButton(viewBinding.btnQwertyToSymbols, palette)
-        styleCharacterKey(viewBinding.btnQwertySpace, palette, cornerRadiusDp = 8f)
-        styleNeutralUtilityButton(viewBinding.btnQwertySwitchIme, palette)
-        styleSendButton(viewBinding.btnQwertySend, palette)
 
-        for ((button, _) in symbolButtons(viewBinding)) {
-            styleCharacterKey(button, palette)
+        styleInsetIconKey(
+            button = viewBinding.btnQwertyBackspace,
+            palette = palette,
+            fillColor = palette.deleteFill,
+            borderColor = palette.deleteBorder,
+            iconTint = palette.deleteText,
+        )
+        styleInsetQuickReturnButton(viewBinding.btnQwertyToQuick, palette)
+        styleInsetUtilityButton(viewBinding.btnQwertyToSymbols, palette)
+        styleInsetCharacterKey(
+            button = viewBinding.btnQwertySpace,
+            palette = palette,
+            cornerRadiusDp = 8f,
+            extraHorizontalPadDp = 2f,
+        )
+        styleInsetUtilityButton(viewBinding.btnQwertySwitchIme, palette)
+
+        for ((button, symbol) in symbolButtons(viewBinding)) {
+            val extraPad = if (symbol.length > 1) 2f else 0f
+            styleInsetCharacterKey(
+                button = button,
+                palette = palette,
+                extraHorizontalPadDp = extraPad,
+            )
         }
-        styleDeleteButton(viewBinding.btnSymbolsBackspace, palette)
-        styleQuickReturnButton(viewBinding.btnSymbolsToQuick, palette)
-        styleNeutralUtilityButton(viewBinding.btnSymbolsToQwerty, palette)
-        styleCharacterKey(viewBinding.btnSymbolsSpace, palette, cornerRadiusDp = 8f)
-        styleNeutralUtilityButton(viewBinding.btnSymbolsSwitchIme, palette)
-        styleSendButton(viewBinding.btnSymbolsSend, palette)
+        styleInsetIconKey(
+            button = viewBinding.btnSymbolsBackspace,
+            palette = palette,
+            fillColor = palette.deleteFill,
+            borderColor = palette.deleteBorder,
+            iconTint = palette.deleteText,
+        )
+        styleInsetQuickReturnButton(viewBinding.btnSymbolsToQuick, palette)
+        styleInsetUtilityButton(viewBinding.btnSymbolsToQwerty, palette)
+        styleInsetCharacterKey(
+            button = viewBinding.btnSymbolsSpace,
+            palette = palette,
+            cornerRadiusDp = 8f,
+            extraHorizontalPadDp = 2f,
+        )
+        styleInsetUtilityButton(viewBinding.btnSymbolsSwitchIme, palette)
 
-        updateQwertyKeyCaseAndShift()
+        val shiftInsetH = palette.dpToPxInt(this, KEY_INSET_H_DP)
+        val shiftInsetV = palette.dpToPxInt(this, KEY_INSET_V_DP)
+        viewBinding.btnShift.setPadding(shiftInsetH, shiftInsetV, shiftInsetH, shiftInsetV)
+
+        return true
+    }
+
+    private fun applyActionButtonsIfNeeded(palette: ImeThemePalette, force: Boolean) {
+        val viewBinding = binding ?: return
+        val cached = cachedDrawables ?: return
+        if (!force && appliedActionType == currentActionType) return
+
+        appliedActionType = currentActionType
+
+        val quickSpec = ImeActionResolver.quickChatButtonSpec(currentActionType)
+        viewBinding.btnSend.text = quickSpec.label
+        viewBinding.btnSend.isEnabled = quickSpec.enabled
+        viewBinding.btnSend.background = if (quickSpec.useAccentStyle) {
+            cached.quickChatActionAccentBg
+        } else {
+            cached.quickChatActionDisabledBg
+        }
+        viewBinding.btnSend.setTextColor(
+            if (quickSpec.useAccentStyle) palette.sendText else palette.disabledText,
+        )
+        viewBinding.btnSend.contentDescription = if (quickSpec.enabled) {
+            quickSpec.label
+        } else {
+            getString(R.string.ime_cd_send_via_app)
+        }
+
+        val typingSpec = ImeActionResolver.typingButtonSpec(currentActionType)
+        val padH = palette.dpToPxInt(this, KEY_INSET_H_DP + 2f)
+        val padV = palette.dpToPxInt(this, KEY_INSET_V_DP)
+
+        viewBinding.btnQwertySend.text = typingSpec.label
+        viewBinding.btnQwertySend.isEnabled = typingSpec.enabled
+        viewBinding.btnQwertySend.background = if (typingSpec.useAccentStyle) {
+            cached.qwertyActionAccentBg
+        } else {
+            cached.qwertyActionNeutralBg
+        }
+        viewBinding.btnQwertySend.setPadding(padH, padV, padH, padV)
+        viewBinding.btnQwertySend.setTextColor(
+            if (typingSpec.useAccentStyle) palette.sendText else palette.utilityNeutralText,
+        )
+        viewBinding.btnQwertySend.contentDescription = if (typingSpec.useAccentStyle) {
+            typingSpec.label
+        } else {
+            getString(R.string.ime_cd_enter)
+        }
+
+        viewBinding.btnSymbolsSend.text = typingSpec.label
+        viewBinding.btnSymbolsSend.isEnabled = typingSpec.enabled
+        viewBinding.btnSymbolsSend.background = if (typingSpec.useAccentStyle) {
+            cached.symbolsActionAccentBg
+        } else {
+            cached.symbolsActionNeutralBg
+        }
+        viewBinding.btnSymbolsSend.setPadding(padH, padV, padH, padV)
+        viewBinding.btnSymbolsSend.setTextColor(
+            if (typingSpec.useAccentStyle) palette.sendText else palette.utilityNeutralText,
+        )
+        viewBinding.btnSymbolsSend.contentDescription = if (typingSpec.useAccentStyle) {
+            typingSpec.label
+        } else {
+            getString(R.string.ime_cd_enter)
+        }
     }
 
     private fun syncNavigationBarAppearance(palette: ImeThemePalette) {
@@ -380,23 +640,99 @@ class QuickChatImeService : InputMethodService() {
             preferences.themeMode == KeyboardThemeMode.HIGH_CONTRAST_LIGHT
     }
 
-    private fun styleCharacterKey(
+    private fun styleInsetCharacterKey(
         button: Button,
         palette: ImeThemePalette,
         cornerRadiusDp: Float = 7f,
+        insetLeftDp: Float = KEY_INSET_H_DP,
+        insetRightDp: Float = KEY_INSET_H_DP,
+        extraHorizontalPadDp: Float = 0f,
     ) {
-        button.background = palette.buildKeyBackground(
+        button.background = palette.buildInsetKeyBackground(
             context = this,
             fillColor = palette.keyFill,
             borderColor = palette.keyBorder,
             rippleColor = palette.keyRipple,
             cornerRadiusDp = cornerRadiusDp,
             strokeWidthDp = 1.25f,
+            insetLeftDp = insetLeftDp,
+            insetTopDp = KEY_INSET_V_DP,
+            insetRightDp = insetRightDp,
+            insetBottomDp = KEY_INSET_V_DP,
+        )
+        button.setPadding(
+            palette.dpToPxInt(this, insetLeftDp + extraHorizontalPadDp),
+            palette.dpToPxInt(this, KEY_INSET_V_DP),
+            palette.dpToPxInt(this, insetRightDp + extraHorizontalPadDp),
+            palette.dpToPxInt(this, KEY_INSET_V_DP),
         )
         button.setTextColor(palette.keyText)
     }
 
-    private fun styleNeutralUtilityButton(button: Button, palette: ImeThemePalette) {
+    private fun styleInsetUtilityButton(button: Button, palette: ImeThemePalette) {
+        button.background = palette.buildInsetKeyBackground(
+            context = this,
+            fillColor = palette.utilityNeutralFill,
+            borderColor = palette.utilityNeutralBorder,
+            rippleColor = palette.keyRipple,
+            cornerRadiusDp = 8f,
+            strokeWidthDp = 1.5f,
+            insetLeftDp = KEY_INSET_H_DP,
+            insetTopDp = KEY_INSET_V_DP,
+            insetRightDp = KEY_INSET_H_DP,
+            insetBottomDp = KEY_INSET_V_DP,
+        )
+        val padH = palette.dpToPxInt(this, KEY_INSET_H_DP + 2f)
+        val padV = palette.dpToPxInt(this, KEY_INSET_V_DP)
+        button.setPadding(padH, padV, padH, padV)
+        button.setTextColor(palette.utilityNeutralText)
+    }
+
+    private fun styleInsetQuickReturnButton(button: Button, palette: ImeThemePalette) {
+        button.background = palette.buildInsetKeyBackground(
+            context = this,
+            fillColor = palette.utilityNeutralFill,
+            borderColor = palette.quickSwitchBorder,
+            rippleColor = palette.keyRipple,
+            cornerRadiusDp = 8f,
+            strokeWidthDp = 2f,
+            insetLeftDp = KEY_INSET_H_DP,
+            insetTopDp = KEY_INSET_V_DP,
+            insetRightDp = KEY_INSET_H_DP,
+            insetBottomDp = KEY_INSET_V_DP,
+        )
+        val padH = palette.dpToPxInt(this, KEY_INSET_H_DP + 2f)
+        val padV = palette.dpToPxInt(this, KEY_INSET_V_DP)
+        button.setPadding(padH, padV, padH, padV)
+        button.setTextColor(palette.utilityNeutralText)
+    }
+
+    private fun styleInsetIconKey(
+        button: ImageButton,
+        palette: ImeThemePalette,
+        fillColor: Int,
+        borderColor: Int,
+        iconTint: Int,
+    ) {
+        button.background = palette.buildInsetKeyBackground(
+            context = this,
+            fillColor = fillColor,
+            borderColor = borderColor,
+            rippleColor = palette.keyRipple,
+            cornerRadiusDp = 8f,
+            strokeWidthDp = 1.5f,
+            insetLeftDp = KEY_INSET_H_DP,
+            insetTopDp = KEY_INSET_V_DP,
+            insetRightDp = KEY_INSET_H_DP,
+            insetBottomDp = KEY_INSET_V_DP,
+        )
+        val padH = palette.dpToPxInt(this, KEY_INSET_H_DP)
+        val padV = palette.dpToPxInt(this, KEY_INSET_V_DP)
+        button.setPadding(padH, padV, padH, padV)
+        button.imageTintList = ColorStateList.valueOf(iconTint)
+    }
+
+    private fun styleQuickChatNeutralButton(button: Button, palette: ImeThemePalette) {
         button.background = palette.buildKeyBackground(
             context = this,
             fillColor = palette.utilityNeutralFill,
@@ -408,19 +744,7 @@ class QuickChatImeService : InputMethodService() {
         button.setTextColor(palette.utilityNeutralText)
     }
 
-    private fun styleQuickReturnButton(button: Button, palette: ImeThemePalette) {
-        button.background = palette.buildKeyBackground(
-            context = this,
-            fillColor = palette.utilityNeutralFill,
-            borderColor = palette.quickSwitchBorder,
-            rippleColor = palette.keyRipple,
-            cornerRadiusDp = 8f,
-            strokeWidthDp = 2f,
-        )
-        button.setTextColor(palette.utilityNeutralText)
-    }
-
-    private fun styleDeleteButton(button: Button, palette: ImeThemePalette) {
+    private fun styleQuickChatDeleteButton(button: Button, palette: ImeThemePalette) {
         button.background = palette.buildKeyBackground(
             context = this,
             fillColor = palette.deleteFill,
@@ -432,52 +756,49 @@ class QuickChatImeService : InputMethodService() {
         button.setTextColor(palette.deleteText)
     }
 
-    private fun styleSendButton(button: Button, palette: ImeThemePalette) {
-        button.background = palette.buildKeyBackground(
-            context = this,
-            fillColor = palette.sendFill,
-            borderColor = palette.sendBorder,
-            rippleColor = palette.sendRipple,
-            cornerRadiusDp = 8f,
-            strokeWidthDp = 1.5f,
-        )
-        button.setTextColor(palette.sendText)
-    }
-
-    private fun updateQwertyKeyCaseAndShift() {
+    private fun updateQwertyKeyCaseAndShift(forceShift: Boolean = false) {
         val viewBinding = binding ?: return
+        val cached = cachedDrawables ?: return
         val palette = ImeThemePalette.forMode(preferences.themeMode)
 
-        for ((button, baseLetter) in qwertyLetterButtons(viewBinding)) {
-            val rendered = modeController.transformLetter(baseLetter)
-            button.text = rendered
-            button.contentDescription = rendered
+        val isUppercase = modeController.isUppercaseActive()
+        if (appliedUppercase != isUppercase) {
+            appliedUppercase = isUppercase
+            for ((button, baseLetter) in qwertyLetterButtons(viewBinding)) {
+                val rendered = if (isUppercase) baseLetter.uppercase() else baseLetter
+                button.text = rendered
+                button.contentDescription = rendered
+            }
         }
 
+        val currentShift = modeController.shiftState
+        if (!forceShift && appliedShiftState == currentShift) return
+        appliedShiftState = currentShift
+
         val shiftButton = viewBinding.btnShift
-        when (modeController.shiftState) {
+        val padH = palette.dpToPxInt(this, KEY_INSET_H_DP)
+        val padV = palette.dpToPxInt(this, KEY_INSET_V_DP)
+        when (currentShift) {
             ShiftState.LOWERCASE -> {
-                shiftButton.text = getString(R.string.ime_btn_shift_lower)
+                shiftButton.setImageResource(R.drawable.ic_key_shift_normal)
+                shiftButton.imageTintList = ColorStateList.valueOf(palette.utilityNeutralText)
+                shiftButton.background = cached.shiftLowerBg
+                shiftButton.setPadding(padH, padV, padH, padV)
                 shiftButton.contentDescription = getString(R.string.ime_cd_shift_lower)
-                styleNeutralUtilityButton(shiftButton, palette)
             }
             ShiftState.SHIFT_ONCE -> {
-                shiftButton.text = getString(R.string.ime_btn_shift_once)
+                shiftButton.setImageResource(R.drawable.ic_key_shift_once)
+                shiftButton.imageTintList = ColorStateList.valueOf(palette.shiftOnceText)
+                shiftButton.background = cached.shiftOnceBg
+                shiftButton.setPadding(padH, padV, padH, padV)
                 shiftButton.contentDescription = getString(R.string.ime_cd_shift_once)
-                shiftButton.background = palette.buildKeyBackground(
-                    context = this,
-                    fillColor = palette.shiftOnceFill,
-                    borderColor = palette.shiftOnceBorder,
-                    rippleColor = palette.keyRipple,
-                    cornerRadiusDp = 8f,
-                    strokeWidthDp = 2f,
-                )
-                shiftButton.setTextColor(palette.shiftOnceText)
             }
             ShiftState.CAPS_LOCK -> {
-                shiftButton.text = getString(R.string.ime_btn_shift_caps)
+                shiftButton.setImageResource(R.drawable.ic_key_shift_caps)
+                shiftButton.imageTintList = ColorStateList.valueOf(palette.sendText)
+                shiftButton.background = cached.shiftCapsBg
+                shiftButton.setPadding(padH, padV, padH, padV)
                 shiftButton.contentDescription = getString(R.string.ime_cd_shift_caps)
-                styleSendButton(shiftButton, palette)
             }
         }
     }
@@ -618,19 +939,32 @@ class QuickChatImeService : InputMethodService() {
         }
     }
 
-    private fun triggerManualSend() {
+    private fun triggerQuickChatAction() {
         val ic = currentInputConnection ?: return
-        val imeOptions = currentInputEditorInfo?.imeOptions ?: 0
-        when (val behavior = ImeActionResolver.resolveManualSend(imeOptions)) {
-            is ManualSendAction.PerformEditorAction -> {
-                ic.performEditorAction(behavior.actionId)
+        when (val execution = ImeActionResolver.resolveQuickChatExecution(currentActionType)) {
+            is ActionExecution.PerformEditorAction -> {
+                ic.performEditorAction(execution.actionId)
+                deleteHandler.clearHistory()
             }
-            ManualSendAction.SendEnterKeyEvent -> {
+            ActionExecution.SendEnterKeyEvent,
+            ActionExecution.NoOp,
+            -> Unit
+        }
+    }
+
+    private fun triggerTypingAction() {
+        val ic = currentInputConnection ?: return
+        when (val execution = ImeActionResolver.resolveTypingExecution(currentActionType)) {
+            is ActionExecution.PerformEditorAction -> {
+                ic.performEditorAction(execution.actionId)
+                deleteHandler.clearHistory()
+            }
+            ActionExecution.SendEnterKeyEvent -> {
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
             }
+            ActionExecution.NoOp -> Unit
         }
-        deleteHandler.clearHistory()
     }
 
     @Suppress("DEPRECATION")
@@ -770,5 +1104,8 @@ class QuickChatImeService : InputMethodService() {
         private const val AUTO_SWITCH_DELAY_MS = 150L
         private const val BACKSPACE_INITIAL_REPEAT_DELAY_MS = 400L
         private const val BACKSPACE_REPEAT_INTERVAL_MS = 65L
+        private const val KEY_INSET_H_DP = 2f
+        private const val KEY_INSET_V_DP = 3f
+        private const val EDGE_KEY_OUTER_INSET_DP = 16f
     }
 }

@@ -5,6 +5,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
 import com.quickride.ime.data.KeyboardThemeMode
@@ -59,6 +60,38 @@ data class ImeThemePalette(
         }
         return RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask)
     }
+
+    fun buildInsetKeyBackground(
+        context: Context,
+        fillColor: Int,
+        borderColor: Int,
+        rippleColor: Int,
+        cornerRadiusDp: Float = 7f,
+        strokeWidthDp: Float = 1.25f,
+        insetLeftDp: Float = 2f,
+        insetTopDp: Float = 3f,
+        insetRightDp: Float = 2f,
+        insetBottomDp: Float = 3f,
+    ): Drawable {
+        val base = buildKeyBackground(
+            context = context,
+            fillColor = fillColor,
+            borderColor = borderColor,
+            rippleColor = rippleColor,
+            cornerRadiusDp = cornerRadiusDp,
+            strokeWidthDp = strokeWidthDp,
+        )
+        return InsetDrawable(
+            base,
+            dpToPxInt(context, insetLeftDp),
+            dpToPxInt(context, insetTopDp),
+            dpToPxInt(context, insetRightDp),
+            dpToPxInt(context, insetBottomDp),
+        )
+    }
+
+    fun dpToPxInt(context: Context, dp: Float): Int =
+        dpToPx(context, dp).toInt()
 
     private fun dpToPx(context: Context, dp: Float): Float =
         TypedValue.applyDimension(

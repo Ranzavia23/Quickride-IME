@@ -79,32 +79,115 @@ class KeyboardModeController(
     }
 }
 
-sealed class ManualSendAction {
-    data class PerformEditorAction(val actionId: Int) : ManualSendAction()
-    data object SendEnterKeyEvent : ManualSendAction()
+enum class ImeActionType {
+    ACTION_SEND,
+    ACTION_GO,
+    ACTION_SEARCH,
+    ACTION_NEXT,
+    ENTER_ONLY,
+}
+
+data class ActionButtonSpec(
+    val label: String,
+    val enabled: Boolean,
+    val useAccentStyle: Boolean,
+)
+
+sealed class ActionExecution {
+    data class PerformEditorAction(val actionId: Int) : ActionExecution()
+    data object SendEnterKeyEvent : ActionExecution()
+    data object NoOp : ActionExecution()
 }
 
 object ImeActionResolver {
 
-    fun shouldTriggerImeSend(imeOptions: Int): Boolean {
+    fun resolveActionType(imeOptions: Int): ImeActionType {
         val action = imeOptions and EditorInfo.IME_MASK_ACTION
         val isNoEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-        return !isNoEnterAction && action == EditorInfo.IME_ACTION_SEND
+        if (isNoEnterAction) return ImeActionType.ENTER_ONLY
+
+        return when (action) {
+            EditorInfo.IME_ACTION_SEND -> ImeActionType.ACTION_SEND
+            EditorInfo.IME_ACTION_GO -> ImeActionType.ACTION_GO
+            EditorInfo.IME_ACTION_SEARCH -> ImeActionType.ACTION_SEARCH
+            EditorInfo.IME_ACTION_NEXT -> ImeActionType.ACTION_NEXT
+            else -> ImeActionType.ENTER_ONLY
+        }
     }
 
-    fun resolveManualSend(imeOptions: Int): ManualSendAction {
-        val action = imeOptions and EditorInfo.IME_MASK_ACTION
-        val isNoEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-        val supportsDirectAction = !isNoEnterAction && (
-            action == EditorInfo.IME_ACTION_SEND ||
-                action == EditorInfo.IME_ACTION_GO ||
-                action == EditorInfo.IME_ACTION_SEARCH
-            )
-        return if (supportsDirectAction) {
-            ManualSendAction.PerformEditorAction(action)
-        } else {
-            ManualSendAction.SendEnterKeyEvent
-        }
+    fun shouldTriggerImeSend(imeOptions: Int): Boolean =
+        resolveActionType(imeOptions) == ImeActionType.ACTION_SEND
+
+    fun quickChatButtonSpec(actionType: ImeActionType): ActionButtonSpec = when (actionType) {
+        ImeActionType.ACTION_SEND -> ActionButtonSpec(
+            label = "Kirim",
+            enabled = true,
+            useAccentStyle = true,
+        )
+        ImeActionType.ACTION_GO -> ActionButtonSpec(
+            label = "Buka",
+            enabled = true,
+            useAccentStyle = true,
+        )
+        ImeActionType.ACTION_SEARCH -> ActionButtonSpec(
+            label = "Cari",
+            enabled = true,
+            useAccentStyle = true,
+        )
+        ImeActionType.ACTION_NEXT -> ActionButtonSpec(
+            label = "Lanjut",
+            enabled = true,
+            useAccentStyle = true,
+        )
+        ImeActionType.ENTER_ONLY -> ActionButtonSpec(
+            label = "Via App",
+            enabled = false,
+            useAccentStyle = false,
+        )
+    }
+
+    fun typingButtonSpec(actionType: ImeActionType): ActionButtonSpec = when (actionType) {
+        ImeActionType.ACTION_SEND -> ActionButtonSpec(
+            label = "Kirim",
+            enabled = true,
+            useAccentStyle = true,
+        )
+        ImeActionType.ACTION_GO -> ActionButtonSpec(
+            label = "Buka",
+            enabled = true,
+            useAccentStyle = true,
+        )
+        ImeActionType.ACTION_SEARCH -> ActionButtonSpec(
+            label = "Cari",
+            enabled = true,
+            useAccentStyle = true,
+        )
+        ImeActionType.ACTION_NEXT -> ActionButtonSpec(
+            label = "Lanjut",
+            enabled = true,
+            useAccentStyle = true,
+        )
+        ImeActionType.ENTER_ONLY -> ActionButtonSpec(
+            label = "Enter",
+            enabled = true,
+            useAccentStyle = false,
+        )
+    }
+
+    fun resolveQuickChatExecution(actionType: ImeActionType): ActionExecution = when (actionType) {
+        ImeActionType.ACTION_SEND -> ActionExecution.PerformEditorAction(EditorInfo.IME_ACTION_SEND)
+        ImeActionType.ACTION_GO -> ActionExecution.PerformEditorAction(EditorInfo.IME_ACTION_GO)
+        ImeActionType.ACTION_SEARCH -> ActionExecution.PerformEditorAction(EditorInfo.IME_ACTION_SEARCH)
+        ImeActionType.ACTION_NEXT -> ActionExecution.PerformEditorAction(EditorInfo.IME_ACTION_NEXT)
+        ImeActionType.ENTER_ONLY -> ActionExecution.NoOp
+    }
+
+    fun resolveTypingExecution(actionType: ImeActionType): ActionExecution = when (actionType) {
+        ImeActionType.ACTION_SEND -> ActionExecution.PerformEditorAction(EditorInfo.IME_ACTION_SEND)
+        ImeActionType.ACTION_GO -> ActionExecution.PerformEditorAction(EditorInfo.IME_ACTION_GO)
+        ImeActionType.ACTION_SEARCH -> ActionExecution.PerformEditorAction(EditorInfo.IME_ACTION_SEARCH)
+        ImeActionType.ACTION_NEXT -> ActionExecution.PerformEditorAction(EditorInfo.IME_ACTION_NEXT)
+        ImeActionType.ENTER_ONLY -> ActionExecution.SendEnterKeyEvent
     }
 }
 

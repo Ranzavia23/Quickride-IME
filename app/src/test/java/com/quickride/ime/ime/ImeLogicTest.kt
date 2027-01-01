@@ -83,16 +83,57 @@ class ImeLogicTest {
     }
 
     @Test
-    fun shouldTriggerImeSend_onlyTrueForSendActionWithoutNoEnterFlag() {
-        assertTrue(ImeActionResolver.shouldTriggerImeSend(EditorInfo.IME_ACTION_SEND))
-        assertTrue(
-            ImeActionResolver.shouldTriggerImeSend(
+    fun resolveActionType_mapsSendGoSearchNextAndEnterOnlyCorrectly() {
+        assertEquals(
+            ImeActionType.ACTION_SEND,
+            ImeActionResolver.resolveActionType(EditorInfo.IME_ACTION_SEND),
+        )
+        assertEquals(
+            ImeActionType.ACTION_SEND,
+            ImeActionResolver.resolveActionType(
                 EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_EXTRACT_UI,
             ),
         )
+        assertEquals(
+            ImeActionType.ACTION_GO,
+            ImeActionResolver.resolveActionType(EditorInfo.IME_ACTION_GO),
+        )
+        assertEquals(
+            ImeActionType.ACTION_SEARCH,
+            ImeActionResolver.resolveActionType(EditorInfo.IME_ACTION_SEARCH),
+        )
+        assertEquals(
+            ImeActionType.ACTION_NEXT,
+            ImeActionResolver.resolveActionType(EditorInfo.IME_ACTION_NEXT),
+        )
 
-        assertFalse(ImeActionResolver.shouldTriggerImeSend(EditorInfo.IME_ACTION_NONE))
+        assertEquals(
+            ImeActionType.ENTER_ONLY,
+            ImeActionResolver.resolveActionType(EditorInfo.IME_ACTION_NONE),
+        )
+        assertEquals(
+            ImeActionType.ENTER_ONLY,
+            ImeActionResolver.resolveActionType(EditorInfo.IME_ACTION_DONE),
+        )
+        assertEquals(
+            ImeActionType.ENTER_ONLY,
+            ImeActionResolver.resolveActionType(
+                EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_ENTER_ACTION,
+            ),
+        )
+        assertEquals(
+            ImeActionType.ENTER_ONLY,
+            ImeActionResolver.resolveActionType(
+                EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_ENTER_ACTION,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldTriggerImeSend_onlyTrueForSendActionWithoutNoEnterFlag() {
+        assertTrue(ImeActionResolver.shouldTriggerImeSend(EditorInfo.IME_ACTION_SEND))
         assertFalse(ImeActionResolver.shouldTriggerImeSend(EditorInfo.IME_ACTION_DONE))
+        assertFalse(ImeActionResolver.shouldTriggerImeSend(EditorInfo.IME_ACTION_NONE))
         assertFalse(ImeActionResolver.shouldTriggerImeSend(EditorInfo.IME_ACTION_GO))
         assertFalse(ImeActionResolver.shouldTriggerImeSend(EditorInfo.IME_ACTION_SEARCH))
         assertFalse(ImeActionResolver.shouldTriggerImeSend(EditorInfo.IME_ACTION_NEXT))
@@ -104,33 +145,78 @@ class ImeLogicTest {
     }
 
     @Test
-    fun resolveManualSend_usesDirectActionForSendGoSearchAndEnterKeyOtherwise() {
+    fun quickChatActionButton_disablesAndPreventsNewlineOnEnterOnlyFields() {
+        val sendSpec = ImeActionResolver.quickChatButtonSpec(ImeActionType.ACTION_SEND)
+        assertEquals(ActionButtonSpec("Kirim", enabled = true, useAccentStyle = true), sendSpec)
         assertEquals(
-            ManualSendAction.PerformEditorAction(EditorInfo.IME_ACTION_SEND),
-            ImeActionResolver.resolveManualSend(EditorInfo.IME_ACTION_SEND),
-        )
-        assertEquals(
-            ManualSendAction.PerformEditorAction(EditorInfo.IME_ACTION_GO),
-            ImeActionResolver.resolveManualSend(EditorInfo.IME_ACTION_GO),
-        )
-        assertEquals(
-            ManualSendAction.PerformEditorAction(EditorInfo.IME_ACTION_SEARCH),
-            ImeActionResolver.resolveManualSend(EditorInfo.IME_ACTION_SEARCH),
+            ActionExecution.PerformEditorAction(EditorInfo.IME_ACTION_SEND),
+            ImeActionResolver.resolveQuickChatExecution(ImeActionType.ACTION_SEND),
         )
 
         assertEquals(
-            ManualSendAction.SendEnterKeyEvent,
-            ImeActionResolver.resolveManualSend(EditorInfo.IME_ACTION_DONE),
+            ActionButtonSpec("Buka", enabled = true, useAccentStyle = true),
+            ImeActionResolver.quickChatButtonSpec(ImeActionType.ACTION_GO),
         )
         assertEquals(
-            ManualSendAction.SendEnterKeyEvent,
-            ImeActionResolver.resolveManualSend(EditorInfo.IME_ACTION_NONE),
+            ActionExecution.PerformEditorAction(EditorInfo.IME_ACTION_GO),
+            ImeActionResolver.resolveQuickChatExecution(ImeActionType.ACTION_GO),
+        )
+
+        assertEquals(
+            ActionButtonSpec("Cari", enabled = true, useAccentStyle = true),
+            ImeActionResolver.quickChatButtonSpec(ImeActionType.ACTION_SEARCH),
         )
         assertEquals(
-            ManualSendAction.SendEnterKeyEvent,
-            ImeActionResolver.resolveManualSend(
-                EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_ENTER_ACTION,
-            ),
+            ActionExecution.PerformEditorAction(EditorInfo.IME_ACTION_SEARCH),
+            ImeActionResolver.resolveQuickChatExecution(ImeActionType.ACTION_SEARCH),
+        )
+
+        assertEquals(
+            ActionButtonSpec("Lanjut", enabled = true, useAccentStyle = true),
+            ImeActionResolver.quickChatButtonSpec(ImeActionType.ACTION_NEXT),
+        )
+        assertEquals(
+            ActionExecution.PerformEditorAction(EditorInfo.IME_ACTION_NEXT),
+            ImeActionResolver.resolveQuickChatExecution(ImeActionType.ACTION_NEXT),
+        )
+
+        val enterOnlySpec = ImeActionResolver.quickChatButtonSpec(ImeActionType.ENTER_ONLY)
+        assertEquals(ActionButtonSpec("Via App", enabled = false, useAccentStyle = false), enterOnlySpec)
+        assertEquals(
+            ActionExecution.NoOp,
+            ImeActionResolver.resolveQuickChatExecution(ImeActionType.ENTER_ONLY),
+        )
+    }
+
+    @Test
+    fun typingActionButton_switchesToNeutralEnterOnEnterOnlyFields() {
+        assertEquals(
+            ActionButtonSpec("Kirim", enabled = true, useAccentStyle = true),
+            ImeActionResolver.typingButtonSpec(ImeActionType.ACTION_SEND),
+        )
+        assertEquals(
+            ActionExecution.PerformEditorAction(EditorInfo.IME_ACTION_SEND),
+            ImeActionResolver.resolveTypingExecution(ImeActionType.ACTION_SEND),
+        )
+
+        assertEquals(
+            ActionButtonSpec("Buka", enabled = true, useAccentStyle = true),
+            ImeActionResolver.typingButtonSpec(ImeActionType.ACTION_GO),
+        )
+        assertEquals(
+            ActionButtonSpec("Cari", enabled = true, useAccentStyle = true),
+            ImeActionResolver.typingButtonSpec(ImeActionType.ACTION_SEARCH),
+        )
+        assertEquals(
+            ActionButtonSpec("Lanjut", enabled = true, useAccentStyle = true),
+            ImeActionResolver.typingButtonSpec(ImeActionType.ACTION_NEXT),
+        )
+
+        val enterSpec = ImeActionResolver.typingButtonSpec(ImeActionType.ENTER_ONLY)
+        assertEquals(ActionButtonSpec("Enter", enabled = true, useAccentStyle = false), enterSpec)
+        assertEquals(
+            ActionExecution.SendEnterKeyEvent,
+            ImeActionResolver.resolveTypingExecution(ImeActionType.ENTER_ONLY),
         )
     }
 
@@ -268,14 +354,12 @@ class ImeLogicTest {
 
         assertEquals("a", controller.transformLetter("a"))
 
-        // Single tap enables Shift for one character.
         assertEquals(ShiftState.SHIFT_ONCE, controller.onShiftTap(1_000L))
         assertEquals("A", controller.transformLetter("a"))
         controller.onLetterCommitted()
         assertEquals(ShiftState.LOWERCASE, controller.shiftState)
         assertEquals("b", controller.transformLetter("b"))
 
-        // Double tap within window locks Caps Lock across multiple characters.
         assertEquals(ShiftState.SHIFT_ONCE, controller.onShiftTap(2_000L))
         assertEquals(ShiftState.CAPS_LOCK, controller.onShiftTap(2_250L))
         assertEquals("C", controller.transformLetter("c"))
@@ -283,10 +367,8 @@ class ImeLogicTest {
         assertEquals(ShiftState.CAPS_LOCK, controller.shiftState)
         assertEquals("D", controller.transformLetter("d"))
 
-        // Next tap turns Caps Lock off.
         assertEquals(ShiftState.LOWERCASE, controller.onShiftTap(3_000L))
 
-        // Slow second tap cancels SHIFT_ONCE instead of locking Caps Lock.
         assertEquals(ShiftState.SHIFT_ONCE, controller.onShiftTap(4_000L))
         assertEquals(ShiftState.LOWERCASE, controller.onShiftTap(4_600L))
     }

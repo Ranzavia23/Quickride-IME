@@ -1,133 +1,120 @@
 # QuickRide IME
 
-**Custom Keyboard (`InputMethodService`) offline-first untuk Android** yang dirancang agar driver ojek online dapat membalas chat pelanggan dengan satu tangan — cepat, kontras tinggi di bawah matahari, dan aman dari sistem anti-cheat aplikasi ojol.
+Keyboard custom Android (100% offline) buat driver ojek online biar bales chat penumpang cukup tap-tap satu tangan, nggak perlu ngetik ulang di jalan.
 
 ---
 
-## Mengapa QuickRide IME?
+## Kenapa bikin ini?
 
-Banyak aplikasi ojek online (seperti Maxim / Taxsee Driver) belum menyediakan tombol balasan cepat bawaan, sementara solusi pihak ketiga berbasis *floating overlay* dan `AccessibilityService` berisiko tinggi terdeteksi sebagai aplikasi *auto-bid* atau bot.
+Di aplikasi driver seperti Maxim (Taxsee Driver), belum ada fitur *quick chat* bawaan. Kalau harus ngetik manual sambil di atas motor jelas ribet, apalagi cuma pakai satu tangan. 
 
-QuickRide IME mengambil jalur resmi Android (`InputMethodService`) sehingga sistem dan aplikasi tujuan hanya membacanya sebagai papan ketik standar, tanpa membaca layar aplikasi lain dan tanpa koneksi internet.
+Solusi floating app pakai `AccessibilityService` dan overlay sebenarnya bisa, tapi terlalu berisiko kena radar anti-cheat ojol karena tekniknya sama persis dengan aplikasi *auto-bid* atau tuyul. Jadi proyek ini ambil jalur resmi Android (`InputMethodService`). Sistem dan aplikasi ojol cuma membacanya sebagai keyboard biasa, nggak baca layar, dan nggak pakai koneksi internet sama sekali.
 
-## Fitur Utama
+## Fitur
 
-* **Grid Quick Chat 1-Tap:** Tombol template berukuran besar (`60dp`) dengan 6 balasan bawaan siap pakai. Mendukung tambah, ubah, hapus, atur urutan, pulihkan bawaan, dan paginasi otomatis apabila jumlah template lebih dari 8.
-* **Mode QWERTY & Simbol Internal (1-Tap Bolak-Balik):** Pindah instan antara grid Quick Chat, papan ketik QWERTY, dan menu angka/simbol (`123`) tanpa perlu keluar ke keyboard lain.
-  * Input responsif berbasis `ACTION_DOWN` untuk meminimalkan huruf terlewat saat mengetik cepat.
-  * Dukungan *multi-touch rollover* (`splitMotionEvents`) dan *zero dead-zone* menggunakan `InsetDrawable`.
-  * Ikon vektor `Shift` / `Caps Lock` serta `Backspace` tekan-tahan (*long-press repeat*).
-  * Pintasan tombol `IME` (atau tekan lama `ABC`) untuk berpindah kembali ke keyboard sistem seperti Gboard.
-* **Tombol Hapus Cerdas (Mode Quick Chat):** 1 tap langsung menghapus 1 template terakhir secara utuh (LIFO), atau membersihkan seluruh isi kotak teks jika teks sudah diubah manual.
-* **Tombol Aksi Adaptif:** Membaca `imeOptions` dari aplikasi tujuan secara otomatis:
-  * Menjalankan `Auto-Send` / tombol **Kirim** pada aplikasi yang mendukung `IME_ACTION_SEND`.
-  * Menonaktifkan tombol kirim (`Via App`) pada kolom chat yang tidak mendukung kirim via keyboard (seperti Maxim) agar tidak menyisipkan baris baru secara tidak sengaja dan menjaga keyboard tetap terbuka.
-* **Tema Kontras Tinggi:** Pilihan **High-Contrast Dark** dan **High-Contrast Light** untuk keterbacaan optimal siang dan malam, dengan dukungan penuh *Edge-to-Edge WindowInsets*.
-* **Kontrol Getaran (Haptic Feedback):** Nonaktif secara bawaan (termasuk mematikan getaran sistem pada tombol *long-press*), dapat diaktifkan kapan saja melalui pengaturan.
+* **Quick Chat 1-Tap:** Halaman utama keyboard isinya tombol template berukuran gede (`60dp`) biar jempol nggak gampang salah pencet. Sudah ada 6 template bawaan yang bisa ditambah, diedit, dihapus, digeser urutannya, dan otomatis dibagi per halaman kalau lebih dari 8.
+* **Mode QWERTY & Angka di Dalam Keyboard:** Kalau tiba-tiba perlu ketik alamat atau nomor rumah, cukup 1 tap tombol **ABC** buat pindah ke QWERTY atau **123** buat angka/simbol, lalu 1 tap **Quick** buat balik lagi. Nggak perlu repot pindah-pindah ke Gboard selama narik.
+  * Input langsung jalan saat jari menyentuh layar (`ACTION_DOWN`) + dukung ketik cepat dua jempol (`splitMotionEvents`) dan tanpa celah mati antar tombol (`InsetDrawable`).
+  * Ikon vektor buat `Shift` / `Caps Lock` dan `Backspace` yang bisa ditahan buat hapus cepat.
+  * Kalau lagi santai dan mau balik ke Gboard, tinggal tap tombol **IME** atau tahan tombol **ABC**.
+* **Tombol Hapus Sekaligus (Mode Quick Chat):** Salah pencet template? 1 tap tombol **Hapus** langsung menghapus 1 pesan template terakhir secara utuh (bukan per huruf). Kalau teksnya habis diedit manual, 1 tap langsung membersihkan isi kotak chat.
+* **Tombol Kirim Adaptif:** Menyesuaikan perilaku kotak chat tiap aplikasi. Kalau aplikasinya dukung kirim lewat keyboard (`IME_ACTION_SEND`), tombol jadi **Kirim** dan *Auto-Send* aktif. Kalau kayak Maxim yang nggak mendukung, tombol di Quick Chat otomatis nonaktif (**Via App**) biar nggak kepencet jadi spasi ke bawah dan keyboard nggak ketutup sendiri.
+* **Tema Kontras Tinggi:** Ada pilihan **High-Contrast Dark** dan **High-Contrast Light** biar teks tetap jelas kebaca di bawah terik matahari siang. Posisi keyboard juga sudah rapi duduk di atas tombol navigasi (*Edge-to-Edge WindowInsets*).
+* **Opsi Getaran (Haptic):** Mati secara bawaan biar nggak ganggu (termasuk mematikan getaran sistem pas tahan tombol), tapi tetap bisa dinyalain lewat pengaturan kalau suka ada getarnya.
 
-## Arsitektur Keamanan & Privasi
+## Keamanan & Privasi
 
-QuickRide IME dibangun dengan prinsip *zero-network* dan *minimal-privilege*. Seluruh template dan preferensi disimpan secara lokal menggunakan `SharedPreferences` (JSON via `kotlinx.serialization`).
+Semua template dan pengaturan cuma disimpan lokal di HP pakai `SharedPreferences` (format JSON).
 
-| Aspek | Status di QuickRide IME | Keterangan |
+| Izin / Komponen | Status | Catatan |
 | :--- | :--- | :--- |
-| Izin `INTERNET` | **Tidak Ada** | 100% offline, tidak ada telemetri, analitik, atau pengiriman data. |
-| `AccessibilityService` | **Tidak Ada** | Tidak memindai atau menyuntikkan aksi ke hierarki UI aplikasi lain. |
-| `SYSTEM_ALERT_WINDOW` | **Tidak Ada** | Tidak menggunakan jendela melayang (*overlay*). |
-| Layanan Sistem | `BIND_INPUT_METHOD` | Murni API keyboard resmi Android (`InputMethodService`). |
-| Ukuran APK Release | **1,16 MiB** | Dioptimasi menggunakan R8 *minification* dan *resource shrinking*. |
+| `INTERNET` | Tidak ada | Offline total, nggak ada tracking atau kirim data ke mana pun. |
+| `AccessibilityService` | Tidak ada | Nggak mengintip atau menekan UI aplikasi lain. |
+| `SYSTEM_ALERT_WINDOW` | Tidak ada | Nggak pakai overlay melayang di atas aplikasi. |
+| `BIND_INPUT_METHOD` | Ada | Murni API keyboard resmi bawaan Android. |
+| Ukuran APK Release | **1,16 MiB** | Sudah diperkecil pakai R8 *minification* & *resource shrinking*. |
 
-## Stack Teknis & Struktur Proyek
+## Stack & Struktur Proyek
 
 * **Bahasa:** Kotlin
-* **Kompatibilitas:** `minSdk = 26` (Android 8.0 Oreo), `targetSdk = 35` (Android 15), `compileSdk = 36`
-* **UI Keyboard (IME):** XML ViewBinding murni (dipilih untuk waktu buka instan dan menghindari overhead siklus hidup Compose di dalam `InputMethodService`)
-* **UI Aplikasi Pendamping:** Jetpack Compose + Material 3
-* **Penyimpanan & Serialisasi:** `SharedPreferences` + `kotlinx-serialization-json`
+* **SDK:** `minSdk = 26` (Android 8.0), `targetSdk = 35` (Android 15), `compileSdk = 36`
+* **UI Keyboard (IME):** XML ViewBinding murni (sengaja nggak pakai Compose di dalam service keyboard biar bukanya instan dan bebas bug lifecycle).
+* **UI Pengaturan:** Jetpack Compose + Material 3
+* **Penyimpanan:** `SharedPreferences` + `kotlinx-serialization-json`
 
 ```text
 app/src/main/java/com/quickride/ime/
 ├── data/
-│   ├── ImePreferences.kt         # Model preferensi (Auto-Send, Auto-Switch, Tema, Haptic)
-│   ├── KeyboardThemeMode.kt      # Enum tema High-Contrast Dark & Light
-│   ├── LocalKeyValueStore.kt     # Abstraksi penyimpanan lokal SharedPreferences
+│   ├── ImePreferences.kt         # Pengaturan (Auto-Send, Auto-Switch, Tema, Getaran)
+│   ├── KeyboardThemeMode.kt      # Tema High-Contrast Dark & Light
+│   ├── LocalKeyValueStore.kt     # Wrapper SharedPreferences
 │   ├── QuickRideRepository.kt    # CRUD template, urutan, paginasi, & serialisasi JSON
-│   └── QuickTemplate.kt          # Model item template quick chat
+│   └── QuickTemplate.kt          # Model data template
 ├── ime/
-│   ├── ImeLogic.kt               # Resolusi aksi editor, tumpukan hapus LIFO, & state QWERTY/Shift
-│   ├── ImeStatusChecker.kt       # Deteksi status aktivasi IME di sistem Android
-│   ├── ImeThemePalette.kt        # Token warna kontras tinggi & cache InsetDrawable
-│   └── QuickChatImeService.kt    # Layanan utama InputMethodService & WindowInsets
+│   ├── ImeLogic.kt               # Logika tombol kirim, tumpukan hapus, & state QWERTY/Shift
+│   ├── ImeStatusChecker.kt       # Cek apakah keyboard sudah aktif & terpilih
+│   ├── ImeThemePalette.kt        # Warna tema & cache InsetDrawable tombol
+│   └── QuickChatImeService.kt    # Service utama InputMethodService + WindowInsets
 └── ui/
     ├── MainActivity.kt           # Entry point aplikasi pendamping
-    ├── QuickRideScreen.kt        # Antarmuka pengaturan, manajemen template, & kolom uji coba
-    ├── QuickRideTheme.kt         # Tema editorial Material 3
-    └── QuickRideViewModel.kt     # State management UI pendamping
+    ├── QuickRideScreen.kt        # Halaman kelola template, pengaturan, & kotak uji coba
+    ├── QuickRideTheme.kt         # Tema Material 3 aplikasi
+    └── QuickRideViewModel.kt     # State management layar utama
 ```
 
-## Panduan Instalasi (Pengguna)
+## Cara Pasang
 
-1. Unduh file `QuickRide-IME-v1.0.0.apk` dari halaman **[Releases](https://github.com/Ranzavia23/Quickride-IME/releases)**.
-2. Pasang APK di perangkat Android (aktifkan izin *Install unknown apps* jika diminta).
-3. Buka aplikasi **QuickRide IME**.
-4. Ketuk **Aktifkan Keyboard**, lalu nyalakan **QuickRide IME** pada daftar keyboard sistem.
-5. Kembali ke aplikasi, ketuk **Pilih Keyboard**, lalu pilih **QuickRide IME**.
-6. Gunakan kolom uji coba di bagian bawah aplikasi untuk menguji template, tema, dan perpindahan mode QWERTY.
+1. Unduh `QuickRide-IME-v1.0.0.apk` di halaman **[Releases](https://github.com/Ranzavia23/Quickride-IME/releases)**.
+2. Install APK seperti biasa (izinkan *Install unknown apps* kalau diminta).
+3. Buka **QuickRide IME**, tekan **Aktifkan Keyboard**, lalu nyalakan **QuickRide IME** di setelan sistem.
+4. Balik ke aplikasi, tekan **Pilih Keyboard**, lalu pilih **QuickRide IME**.
+5. Bisa langsung dites di kotak uji coba bagian bawah aplikasi.
 
-> **Catatan Pembaruan:** Jika sebelumnya memasang versi *debug*, hapus (*uninstall*) versi debug terlebih dahulu sebelum memasang APK *release* karena perbedaan tanda tangan kunci (*keystore*).
+> **Catatan:** Kalau sebelumnya sempat pasang versi *debug*, uninstall dulu baru pasang versi *release* karena tanda tangan kuncinya beda.
 
-## Cara Build & Pengujian Lokal
+## Cara Build Lokal
 
-### Prasyarat
-* JDK 17 atau lebih baru
-* Android SDK (API 36)
-* Android Studio atau Gradle Wrapper (`gradlew` / `gradlew.bat`)
+Kalau mau ngoprek atau build sendiri dari source code:
 
-### 1. Clone Repositori
+* **Kebutuhan:** JDK 17+, Android SDK (API 36), dan Android Studio atau Gradle Wrapper.
+
 ```bash
 git clone [https://github.com/Ranzavia23/Quickride-IME.git](https://github.com/Ranzavia23/Quickride-IME.git)
 cd Quickride-IME
 ```
 
-### 2. Jalankan Unit Test
-Proyek ini mencakup 23 unit test (`QuickRideRepositoryTest` dan `ImeLogicTest`) untuk memverifikasi CRUD template, serialisasi, migrasi preferensi, resolusi aksi kirim, serta state QWERTY.
-
+**Jalankan unit test** (total 23 test untuk repository dan logika IME):
 ```powershell
 .\gradlew.bat testDebugUnitTest
 ```
 
-### 3. Build & Pasang APK Debug
+**Build & pasang versi debug lewat ADB:**
 ```powershell
 .\gradlew.bat assembleDebug
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-### 4. Build APK Release (R8 + Signing Lokal)
-File keystore tidak disertakan di repositori demi keamanan. Untuk mem-build versi *release* sendiri:
-
-1. Buat keystore lokal menggunakan `keytool`:
+**Build versi release (R8 + signing lokal):**
+File keystore sengaja nggak ikut di-push ke repo. Buat bikin build release sendiri:
+1. Generate keystore lokal pakai `keytool`:
    ```powershell
    mkdir keystore
    keytool -genkeypair -v -keystore keystore/quickride-release.jks -alias quickride-release -keyalg RSA -keysize 2048 -validity 10000
    ```
-2. Buat file `keystore.properties` di root proyek (file ini sudah masuk `.gitignore`):
+2. Buat file `keystore.properties` di folder root (sudah otomatis diabaikan Git):
    ```properties
    storeFile=keystore/quickride-release.jks
-   storePassword=PASSWORD_KEYSTORE_ANDA
+   storePassword=PASSWORD_KEYSTORE_KAMU
    keyAlias=quickride-release
-   keyPassword=PASSWORD_KEY_ANDA
+   keyPassword=PASSWORD_KEY_KAMU
    ```
 3. Jalankan build release:
    ```powershell
    .\gradlew.bat assembleRelease
    ```
-   Hasil kompilasi tersedia di `app/build/outputs/apk/release/app-release.apk`.
+   File jadinya ada di `app/build/outputs/apk/release/app-release.apk`.
 
-## Catatan Kompatibilitas
+## Catatan Penggunaan
 
-* **Aplikasi Maxim (Taxsee Driver):** Kolom chat Maxim tidak menerima sinyal `IME_ACTION_SEND` dari keyboard pihak ketiga. QuickRide IME otomatis mengubah tombol aksi di mode Quick Chat menjadi nonaktif (`Via App`) sehingga pesan dimasukkan lewat 1 tap template lalu dikirim lewat tombol kirim bawaan Maxim tanpa menutup keyboard.
-* **WhatsApp:** Secara bawaan WhatsApp menggunakan tombol keyboard sebagai baris baru (`Enter`). Jika ingin mengaktifkan fitur **Auto-Send** 1 tap di WhatsApp, nyalakan opsi **Enter untuk mengirim** di **Setelan WhatsApp > Chat**.
-
-## Lisensi
-
-Proyek ini dibuat untuk kebutuhan utilitas pribadi dan pembelajaran pengembangan Android `InputMethodService`. Tambahkan file `LICENSE` (misalnya lisensi MIT) di root repositori jika ingin mengizinkan distribusi dan modifikasi terbuka.
+* **Maxim (Taxsee Driver):** Kolom chat Maxim memang nggak menerima sinyal kirim dari keyboard apa pun. Jadi di mode Quick Chat tombol kirim otomatis jadi nonaktif (**Via App**). Cara pakainya cukup 1 tap template, lalu tap tombol kirim bawaan Maxim.
+* **WhatsApp:** Secara default WhatsApp juga menjadikan tombol keyboard sebagai baris baru (`Enter`). Kalau mau 1 tap langsung kirim di WA, nyalakan dulu opsi **Enter untuk mengirim** di **Setelan WhatsApp > Chat**.

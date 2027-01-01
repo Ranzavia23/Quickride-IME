@@ -1,0 +1,118 @@
+package com.quickride.ime.ime
+
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.util.TypedValue
+import android.content.Context
+import com.quickride.ime.data.KeyboardThemeMode
+
+data class ImeThemePalette(
+    val rootBackground: Int,
+    val dividerColor: Int,
+    val keyFill: Int,
+    val keyBorder: Int,
+    val keyRipple: Int,
+    val keyText: Int,
+    val utilityNeutralFill: Int,
+    val utilityNeutralBorder: Int,
+    val utilityNeutralText: Int,
+    val deleteFill: Int,
+    val deleteBorder: Int,
+    val deleteText: Int,
+    val sendFill: Int,
+    val sendBorder: Int,
+    val sendText: Int,
+    val sendRipple: Int,
+    val secondaryText: Int,
+    val disabledFill: Int,
+    val disabledBorder: Int,
+    val disabledText: Int,
+) {
+    fun buildKeyBackground(
+        context: Context,
+        fillColor: Int,
+        borderColor: Int,
+        rippleColor: Int,
+        cornerRadiusDp: Float = 10f,
+        strokeWidthDp: Float = 1.5f,
+    ): Drawable {
+        val radiusPx = dpToPx(context, cornerRadiusDp)
+        val strokePx = dpToPx(context, strokeWidthDp).toInt().coerceAtLeast(1)
+
+        val content = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setColor(fillColor)
+            setStroke(strokePx, borderColor)
+        }
+        val mask = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setColor(Color.WHITE)
+        }
+        return RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask)
+    }
+
+    private fun dpToPx(context: Context, dp: Float): Float =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            dp,
+            context.resources.displayMetrics,
+        )
+
+    companion object {
+        val HighContrastDark = ImeThemePalette(
+            rootBackground = Color.parseColor("#0A0B0D"),
+            dividerColor = Color.parseColor("#3A404C"),
+            keyFill = Color.parseColor("#1A1D22"),
+            keyBorder = Color.parseColor("#6B7486"),
+            keyRipple = Color.parseColor("#4DFFFFFF"),
+            keyText = Color.parseColor("#FFFFFF"),
+            utilityNeutralFill = Color.parseColor("#22262E"),
+            utilityNeutralBorder = Color.parseColor("#6B7486"),
+            utilityNeutralText = Color.parseColor("#F8FAFC"),
+            deleteFill = Color.parseColor("#331A1D"),
+            deleteBorder = Color.parseColor("#E06C75"),
+            deleteText = Color.parseColor("#FFD6D9"),
+            sendFill = Color.parseColor("#4ADE80"),
+            sendBorder = Color.parseColor("#4ADE80"),
+            sendText = Color.parseColor("#071F14"),
+            sendRipple = Color.parseColor("#4D071F14"),
+            secondaryText = Color.parseColor("#D1D5DB"),
+            disabledFill = Color.parseColor("#121418"),
+            disabledBorder = Color.parseColor("#3A404C"),
+            disabledText = Color.parseColor("#8A92A1"),
+        )
+
+        val HighContrastLight = ImeThemePalette(
+            rootBackground = Color.parseColor("#EAE8E1"),
+            dividerColor = Color.parseColor("#6E6C66"),
+            keyFill = Color.parseColor("#FFFFFF"),
+            keyBorder = Color.parseColor("#1C1C1C"),
+            keyRipple = Color.parseColor("#33000000"),
+            keyText = Color.parseColor("#0B0C0E"),
+            utilityNeutralFill = Color.parseColor("#FFFFFF"),
+            utilityNeutralBorder = Color.parseColor("#1C1C1C"),
+            utilityNeutralText = Color.parseColor("#0B0C0E"),
+            deleteFill = Color.parseColor("#FFF1F1"),
+            deleteBorder = Color.parseColor("#B42318"),
+            deleteText = Color.parseColor("#8A150D"),
+            sendFill = Color.parseColor("#0B5D38"),
+            sendBorder = Color.parseColor("#0B5D38"),
+            sendText = Color.parseColor("#FFFFFF"),
+            sendRipple = Color.parseColor("#4DFFFFFF"),
+            secondaryText = Color.parseColor("#1F201D"),
+            disabledFill = Color.parseColor("#DFDDD5"),
+            disabledBorder = Color.parseColor("#8D8A82"),
+            disabledText = Color.parseColor("#57554F"),
+        )
+
+        fun forMode(mode: KeyboardThemeMode): ImeThemePalette = when (mode) {
+            KeyboardThemeMode.HIGH_CONTRAST_DARK -> HighContrastDark
+            KeyboardThemeMode.HIGH_CONTRAST_LIGHT -> HighContrastLight
+        }
+    }
+}

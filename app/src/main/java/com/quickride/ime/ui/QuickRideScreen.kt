@@ -79,6 +79,7 @@ fun QuickRideScreen(
     onRestoreDefaults: () -> Unit,
     onAutoSendChange: (Boolean) -> Unit,
     onAutoSwitchChange: (Boolean) -> Unit,
+    onHapticFeedbackChange: (Boolean) -> Unit,
     onThemeModeChange: (KeyboardThemeMode) -> Unit,
     onRetryLoad: () -> Unit,
     onDismissError: () -> Unit,
@@ -197,6 +198,7 @@ fun QuickRideScreen(
                             preferences = uiState.preferences,
                             onAutoSendChange = onAutoSendChange,
                             onAutoSwitchChange = onAutoSwitchChange,
+                            onHapticFeedbackChange = onHapticFeedbackChange,
                             onThemeModeChange = onThemeModeChange,
                         )
                     }
@@ -773,6 +775,7 @@ private fun BehaviorSettingsSection(
     preferences: ImePreferences,
     onAutoSendChange: (Boolean) -> Unit,
     onAutoSwitchChange: (Boolean) -> Unit,
+    onHapticFeedbackChange: (Boolean) -> Unit,
     onThemeModeChange: (KeyboardThemeMode) -> Unit,
 ) {
     val semanticColors = LocalQuickRideColors.current
@@ -800,6 +803,14 @@ private fun BehaviorSettingsSection(
             description = "Berpindah ke mode QWERTY internal sekitar 150 md setelah pesan template diketuk.",
             checked = preferences.autoSwitchToQwerty,
             onCheckedChange = onAutoSwitchChange,
+        )
+        HorizontalDivider(thickness = 1.dp, color = semanticColors.subtleRule)
+
+        PreferenceToggleRow(
+            title = "Getaran Tombol (Haptic Feedback)",
+            description = "Aktifkan getaran ringan saat mengetuk tombol keyboard.",
+            checked = preferences.hapticFeedbackEnabled,
+            onCheckedChange = onHapticFeedbackChange,
         )
         HorizontalDivider(thickness = 1.dp, color = semanticColors.subtleRule)
 

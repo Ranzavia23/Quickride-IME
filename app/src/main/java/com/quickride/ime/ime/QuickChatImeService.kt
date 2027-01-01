@@ -155,32 +155,32 @@ class QuickChatImeService : InputMethodService() {
 
     private fun wireQuickChatControls(viewBinding: KeyboardQuickChatBinding) {
         viewBinding.btnSwitchAbc.setOnClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performKeyHaptic(view)
             cancelPendingAutoSwitch()
             switchInternalMode(KeyboardViewMode.QWERTY)
         }
 
         viewBinding.btnSwitchAbc.setOnLongClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            performKeyHaptic(view, HapticFeedbackConstants.LONG_PRESS)
             cancelPendingAutoSwitch()
             switchToSystemInputMethod()
             true
         }
 
         viewBinding.btnDelete.setOnClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performKeyHaptic(view)
             handleQuickChatDelete()
         }
 
         viewBinding.btnSend.setOnClickListener { view ->
             if (!view.isEnabled) return@setOnClickListener
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performKeyHaptic(view)
             triggerQuickChatAction()
         }
 
         viewBinding.btnPrevPage.setOnClickListener { view ->
             if (currentPage > 0) {
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                performKeyHaptic(view)
                 currentPage -= 1
                 renderCurrentPage()
             }
@@ -189,7 +189,7 @@ class QuickChatImeService : InputMethodService() {
         viewBinding.btnNextPage.setOnClickListener { view ->
             val totalPages = QuickRideRepository.pageCount(templates.size)
             if (currentPage < totalPages - 1) {
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                performKeyHaptic(view)
                 currentPage += 1
                 renderCurrentPage()
             }
@@ -211,12 +211,12 @@ class QuickChatImeService : InputMethodService() {
         attachRepeatableBackspace(viewBinding.btnQwertyBackspace)
 
         viewBinding.btnQwertyToQuick.setOnClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performKeyHaptic(view)
             switchInternalMode(KeyboardViewMode.QUICK_CHAT)
         }
 
         viewBinding.btnQwertyToSymbols.setOnClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performKeyHaptic(view)
             switchInternalMode(KeyboardViewMode.SYMBOLS)
         }
 
@@ -225,12 +225,12 @@ class QuickChatImeService : InputMethodService() {
         }
 
         viewBinding.btnQwertySwitchIme.setOnClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performKeyHaptic(view)
             switchToSystemInputMethod()
         }
 
         viewBinding.btnQwertySend.setOnClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performKeyHaptic(view)
             triggerTypingAction()
         }
     }
@@ -245,12 +245,12 @@ class QuickChatImeService : InputMethodService() {
         attachRepeatableBackspace(viewBinding.btnSymbolsBackspace)
 
         viewBinding.btnSymbolsToQuick.setOnClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performKeyHaptic(view)
             switchInternalMode(KeyboardViewMode.QUICK_CHAT)
         }
 
         viewBinding.btnSymbolsToQwerty.setOnClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performKeyHaptic(view)
             switchInternalMode(KeyboardViewMode.QWERTY)
         }
 
@@ -259,12 +259,12 @@ class QuickChatImeService : InputMethodService() {
         }
 
         viewBinding.btnSymbolsSwitchIme.setOnClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performKeyHaptic(view)
             switchToSystemInputMethod()
         }
 
         viewBinding.btnSymbolsSend.setOnClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performKeyHaptic(view)
             triggerTypingAction()
         }
     }
@@ -278,7 +278,7 @@ class QuickChatImeService : InputMethodService() {
                 handledByTouch = false
                 return@setOnClickListener
             }
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performKeyHaptic(view)
             onPress()
         }
         view.setOnTouchListener { target, event ->
@@ -287,7 +287,7 @@ class QuickChatImeService : InputMethodService() {
                     handledByTouch = true
                     target.drawableHotspotChanged(event.x, event.y)
                     target.isPressed = true
-                    target.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    performKeyHaptic(target)
                     onPress()
                     true
                 }
@@ -314,7 +314,7 @@ class QuickChatImeService : InputMethodService() {
                 handledByTouch = false
                 return@setOnClickListener
             }
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performKeyHaptic(view)
             deleteSingleCharacter()
         }
 
@@ -324,7 +324,7 @@ class QuickChatImeService : InputMethodService() {
                     handledByTouch = true
                     view.drawableHotspotChanged(event.x, event.y)
                     view.isPressed = true
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    performKeyHaptic(view)
                     deleteSingleCharacter()
                     startBackspaceRepeat(view)
                     true
@@ -374,11 +374,30 @@ class QuickChatImeService : InputMethodService() {
 
         val palette = ImeThemePalette.forMode(preferences.themeMode)
         val themeChanged = applyThemeIfNeeded(palette)
+        syncHapticFeedbackEnabled(preferences.hapticFeedbackEnabled)
         syncNavigationBarAppearance(palette)
         applyActionButtonsIfNeeded(palette, force = themeChanged)
         renderCurrentPage()
         renderActiveModeVisibility()
         updateQwertyKeyCaseAndShift(forceShift = themeChanged)
+    }
+
+    private fun performKeyHaptic(
+        view: View,
+        feedbackConstant: Int = HapticFeedbackConstants.KEYBOARD_TAP,
+    ) {
+        if (preferences.hapticFeedbackEnabled) {
+            view.performHapticFeedback(feedbackConstant)
+        }
+    }
+
+    private fun syncHapticFeedbackEnabled(enabled: Boolean) {
+        val viewBinding = binding ?: return
+        // Disable framework-managed long-press haptics when user turns key vibration off.
+        viewBinding.keyboardRoot.isHapticFeedbackEnabled = enabled
+        for (interactiveView in allInteractiveKeyViews(viewBinding)) {
+            interactiveView.isHapticFeedbackEnabled = enabled
+        }
     }
 
     private fun switchInternalMode(newMode: KeyboardViewMode) {
@@ -879,7 +898,7 @@ class QuickChatImeService : InputMethodService() {
 
     private fun onTemplateTapped(view: View, template: QuickTemplate) {
         cancelPendingAutoSwitch()
-        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        performKeyHaptic(view)
 
         val ic = currentInputConnection ?: return
         ic.commitText(template.message, 1)
@@ -997,6 +1016,30 @@ class QuickChatImeService : InputMethodService() {
         return previous.packageName == current.packageName &&
             previous.fieldId == current.fieldId &&
             previous.inputType == current.inputType
+    }
+
+    private fun allInteractiveKeyViews(viewBinding: KeyboardQuickChatBinding): List<View> = buildList {
+        add(viewBinding.btnPrevPage)
+        add(viewBinding.btnNextPage)
+        addAll(templateButtons(viewBinding))
+        add(viewBinding.btnSwitchAbc)
+        add(viewBinding.btnDelete)
+        add(viewBinding.btnSend)
+        qwertyLetterButtons(viewBinding).forEach { add(it.first) }
+        add(viewBinding.btnShift)
+        add(viewBinding.btnQwertyBackspace)
+        add(viewBinding.btnQwertyToQuick)
+        add(viewBinding.btnQwertyToSymbols)
+        add(viewBinding.btnQwertySpace)
+        add(viewBinding.btnQwertySwitchIme)
+        add(viewBinding.btnQwertySend)
+        symbolButtons(viewBinding).forEach { add(it.first) }
+        add(viewBinding.btnSymbolsBackspace)
+        add(viewBinding.btnSymbolsToQuick)
+        add(viewBinding.btnSymbolsToQwerty)
+        add(viewBinding.btnSymbolsSpace)
+        add(viewBinding.btnSymbolsSwitchIme)
+        add(viewBinding.btnSymbolsSend)
     }
 
     private fun templateButtons(viewBinding: KeyboardQuickChatBinding): List<Button> = listOf(

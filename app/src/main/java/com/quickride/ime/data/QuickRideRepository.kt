@@ -101,32 +101,51 @@ class QuickRideRepository(
     }
 
     fun getPreferences(): ImePreferences {
+        val rawPrefsJson = store.getString(KEY_PREFERENCES_JSON)
+        if (rawPrefsJson != null) {
+            try {
+                return deserializePreferences(rawPrefsJson)
+            } catch (_: SerializationException) {
+                // Fall through to legacy key lookup without wiping valid legacy settings.
+            } catch (_: IllegalArgumentException) {
+                // Fall through to legacy key lookup without wiping valid legacy settings.
+            }
+        }
+
         val autoSend = store.getBoolean(KEY_AUTO_SEND, true)
         val autoSwitch = store.getBoolean(KEY_AUTO_SWITCH_QWERTY, false)
         val themeName = store.getString(KEY_THEME_MODE)
         val themeMode = KeyboardThemeMode.entries.firstOrNull { it.name == themeName }
             ?: KeyboardThemeMode.HIGH_CONTRAST_DARK
+        val hapticEnabled = store.getBoolean(KEY_HAPTIC_FEEDBACK, false)
 
         return ImePreferences(
             autoSend = autoSend,
             autoSwitchToQwerty = autoSwitch,
             themeMode = themeMode,
+            hapticFeedbackEnabled = hapticEnabled,
         )
     }
 
-    fun setAutoSend(enabled: Boolean): ImePreferences {
-        store.putBoolean(KEY_AUTO_SEND, enabled)
-        return getPreferences()
-    }
+    fun setAutoSend(enabled: Boolean): ImePreferences =
+        savePreferences(getPreferences().copy(autoSend = enabled))
 
-    fun setAutoSwitchToQwerty(enabled: Boolean): ImePreferences {
-        store.putBoolean(KEY_AUTO_SWITCH_QWERTY, enabled)
-        return getPreferences()
-    }
+    fun setAutoSwitchToQwerty(enabled: Boolean): ImePreferences =
+        savePreferences(getPreferences().copy(autoSwitchToQwerty = enabled))
 
-    fun setThemeMode(themeMode: KeyboardThemeMode): ImePreferences {
-        store.putString(KEY_THEME_MODE, themeMode.name)
-        return getPreferences()
+    fun setThemeMode(themeMode: KeyboardThemeMode): ImePreferences =
+        savePreferences(getPreferences().copy(themeMode = themeMode))
+
+    fun setHapticFeedbackEnabled(enabled: Boolean): ImePreferences =
+        savePreferences(getPreferences().copy(hapticFeedbackEnabled = enabled))
+
+    private fun savePreferences(prefs: ImePreferences): ImePreferences {
+        store.putString(KEY_PREFERENCES_JSON, serializePreferences(prefs))
+        store.putBoolean(KEY_AUTO_SEND, prefs.autoSend)
+        store.putBoolean(KEY_AUTO_SWITCH_QWERTY, prefs.autoSwitchToQwerty)
+        store.putString(KEY_THEME_MODE, prefs.themeMode.name)
+        store.putBoolean(KEY_HAPTIC_FEEDBACK, prefs.hapticFeedbackEnabled)
+        return prefs
     }
 
     private fun saveTemplates(templates: List<QuickTemplate>) {
@@ -138,13 +157,16 @@ class QuickRideRepository(
         const val TEMPLATES_PER_PAGE = 8
         const val KEY_TEMPLATES_JSON = "quick_templates_json"
         const val KEY_TEMPLATES_INITIALIZED = "quick_templates_initialized"
+        const val KEY_PREFERENCES_JSON = "ime_preferences_json"
         const val KEY_AUTO_SEND = "pref_auto_send"
         const val KEY_AUTO_SWITCH_QWERTY = "pref_auto_switch_qwerty"
         const val KEY_THEME_MODE = "pref_keyboard_theme_mode"
+        const val KEY_HAPTIC_FEEDBACK = "pref_haptic_feedback"
 
         private val json = Json {
             ignoreUnknownKeys = true
             encodeDefaults = true
+            coerceInputValues = true
         }
 
         val DEFAULT_TEMPLATES: List<QuickTemplate> = listOf(
@@ -187,6 +209,12 @@ class QuickRideRepository(
             json.encodeToString(templates)
 
         fun deserializeTemplates(rawJson: String): List<QuickTemplate> =
+            json.decodeFromString(rawJson)
+
+        fun serializePreferences(preferences: ImePreferences): String =
+            json.encodeToString(preferences)
+
+        fun deserializePreferences(rawJson: String): ImePreferences =
             json.decodeFromString(rawJson)
 
         fun pageCount(totalItems: Int, pageSize: Int = TEMPLATES_PER_PAGE): Int {

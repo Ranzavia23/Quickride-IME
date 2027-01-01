@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
                     onRestoreDefaults = viewModel::restoreDefaults,
                     onAutoSendChange = viewModel::setAutoSend,
                     onAutoSwitchChange = viewModel::setAutoSwitchToQwerty,
+                    onHapticFeedbackChange = viewModel::setHapticFeedbackEnabled,
                     onThemeModeChange = viewModel::setThemeMode,
                     onRetryLoad = viewModel::loadAll,
                     onDismissError = viewModel::dismissError,

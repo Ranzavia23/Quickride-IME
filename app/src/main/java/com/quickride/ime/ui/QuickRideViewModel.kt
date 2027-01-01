@@ -169,6 +169,13 @@ class QuickRideViewModel(
         }
     }
 
+    fun setHapticFeedbackEnabled(enabled: Boolean) {
+        runRepositoryAction {
+            val prefs = repository.setHapticFeedbackEnabled(enabled)
+            _uiState.update { it.copy(preferences = prefs, errorMessage = null) }
+        }
+    }
+
     private fun runRepositoryAction(block: () -> Unit): Boolean {
         return try {
             block()

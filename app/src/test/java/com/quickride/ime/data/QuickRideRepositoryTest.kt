@@ -65,6 +65,7 @@ class QuickRideRepositoryTest {
         assertTrue(prefs.autoSend)
         assertFalse(prefs.autoSwitchToQwerty)
         assertEquals(KeyboardThemeMode.HIGH_CONTRAST_DARK, prefs.themeMode)
+        assertFalse(prefs.hapticFeedbackEnabled)
     }
 
     @Test
@@ -177,17 +178,54 @@ class QuickRideRepositoryTest {
     }
 
     @Test
-    fun preferences_persistAcrossInstances() {
+    fun preferences_persistAcrossInstancesIncludingHapticToggle() {
         val (repo, store) = createRepository()
+
+        assertFalse(repo.getPreferences().hapticFeedbackEnabled)
 
         repo.setAutoSend(false)
         repo.setAutoSwitchToQwerty(true)
         repo.setThemeMode(KeyboardThemeMode.HIGH_CONTRAST_LIGHT)
+        repo.setHapticFeedbackEnabled(true)
 
-        val reloaded = QuickRideRepository(store).getPreferences()
-        assertFalse(reloaded.autoSend)
-        assertTrue(reloaded.autoSwitchToQwerty)
-        assertEquals(KeyboardThemeMode.HIGH_CONTRAST_LIGHT, reloaded.themeMode)
+        val enabledReloaded = QuickRideRepository(store).getPreferences()
+        assertFalse(enabledReloaded.autoSend)
+        assertTrue(enabledReloaded.autoSwitchToQwerty)
+        assertEquals(KeyboardThemeMode.HIGH_CONTRAST_LIGHT, enabledReloaded.themeMode)
+        assertTrue(enabledReloaded.hapticFeedbackEnabled)
+
+        repo.setHapticFeedbackEnabled(false)
+        val disabledReloaded = QuickRideRepository(store).getPreferences()
+        assertFalse(disabledReloaded.hapticFeedbackEnabled)
+        assertFalse(disabledReloaded.autoSend)
+        assertTrue(disabledReloaded.autoSwitchToQwerty)
+        assertEquals(KeyboardThemeMode.HIGH_CONTRAST_LIGHT, disabledReloaded.themeMode)
+    }
+
+    @Test
+    fun preferences_legacyJsonAndLegacyKeysMigrateWithoutResettingData() {
+        val legacyJsonStore = InMemoryKeyValueStore()
+        legacyJsonStore.putString(
+            QuickRideRepository.KEY_PREFERENCES_JSON,
+            """{"autoSend":false,"autoSwitchToQwerty":true,"themeMode":"HIGH_CONTRAST_LIGHT"}""",
+        )
+
+        val migratedFromJson = QuickRideRepository(legacyJsonStore).getPreferences()
+        assertFalse(migratedFromJson.autoSend)
+        assertTrue(migratedFromJson.autoSwitchToQwerty)
+        assertEquals(KeyboardThemeMode.HIGH_CONTRAST_LIGHT, migratedFromJson.themeMode)
+        assertFalse(migratedFromJson.hapticFeedbackEnabled)
+
+        val legacyKeyStore = InMemoryKeyValueStore()
+        legacyKeyStore.putBoolean(QuickRideRepository.KEY_AUTO_SEND, false)
+        legacyKeyStore.putBoolean(QuickRideRepository.KEY_AUTO_SWITCH_QWERTY, true)
+        legacyKeyStore.putString(QuickRideRepository.KEY_THEME_MODE, KeyboardThemeMode.HIGH_CONTRAST_LIGHT.name)
+
+        val migratedFromKeys = QuickRideRepository(legacyKeyStore).getPreferences()
+        assertFalse(migratedFromKeys.autoSend)
+        assertTrue(migratedFromKeys.autoSwitchToQwerty)
+        assertEquals(KeyboardThemeMode.HIGH_CONTRAST_LIGHT, migratedFromKeys.themeMode)
+        assertFalse(migratedFromKeys.hapticFeedbackEnabled)
     }
 
     @Test

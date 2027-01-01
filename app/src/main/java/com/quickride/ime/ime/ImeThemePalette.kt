@@ -1,12 +1,12 @@
 package com.quickride.ime.ime
 
+import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
-import android.content.Context
 import com.quickride.ime.data.KeyboardThemeMode
 
 data class ImeThemePalette(
@@ -19,6 +19,10 @@ data class ImeThemePalette(
     val utilityNeutralFill: Int,
     val utilityNeutralBorder: Int,
     val utilityNeutralText: Int,
+    val quickSwitchBorder: Int,
+    val shiftOnceFill: Int,
+    val shiftOnceBorder: Int,
+    val shiftOnceText: Int,
     val deleteFill: Int,
     val deleteBorder: Int,
     val deleteText: Int,
@@ -74,6 +78,10 @@ data class ImeThemePalette(
             utilityNeutralFill = Color.parseColor("#22262E"),
             utilityNeutralBorder = Color.parseColor("#6B7486"),
             utilityNeutralText = Color.parseColor("#F8FAFC"),
+            quickSwitchBorder = Color.parseColor("#4ADE80"),
+            shiftOnceFill = Color.parseColor("#25382C"),
+            shiftOnceBorder = Color.parseColor("#4ADE80"),
+            shiftOnceText = Color.parseColor("#FFFFFF"),
             deleteFill = Color.parseColor("#331A1D"),
             deleteBorder = Color.parseColor("#E06C75"),
             deleteText = Color.parseColor("#FFD6D9"),
@@ -97,6 +105,10 @@ data class ImeThemePalette(
             utilityNeutralFill = Color.parseColor("#FFFFFF"),
             utilityNeutralBorder = Color.parseColor("#1C1C1C"),
             utilityNeutralText = Color.parseColor("#0B0C0E"),
+            quickSwitchBorder = Color.parseColor("#0B5D38"),
+            shiftOnceFill = Color.parseColor("#E2F2E9"),
+            shiftOnceBorder = Color.parseColor("#0B5D38"),
+            shiftOnceText = Color.parseColor("#09472B"),
             deleteFill = Color.parseColor("#FFF1F1"),
             deleteBorder = Color.parseColor("#B42318"),
             deleteText = Color.parseColor("#8A150D"),

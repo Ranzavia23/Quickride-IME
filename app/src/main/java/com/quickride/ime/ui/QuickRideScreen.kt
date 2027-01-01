@@ -789,7 +789,7 @@ private fun BehaviorSettingsSection(
 
         PreferenceToggleRow(
             title = "Auto-Send",
-            description = "Langsung memicu aksi kirim segera setelah tombol template diketuk.",
+            description = "Langsung mengirim pesan pada aplikasi chat yang mendukung aksi kirim keyboard.",
             checked = preferences.autoSend,
             onCheckedChange = onAutoSendChange,
         )
@@ -797,7 +797,7 @@ private fun BehaviorSettingsSection(
 
         PreferenceToggleRow(
             title = "Auto-Switch ke QWERTY setelah kirim",
-            description = "Berpindah kembali ke keyboard sebelumnya sekitar 150 md setelah pesan masuk.",
+            description = "Berpindah ke mode QWERTY internal sekitar 150 md setelah pesan template diketuk.",
             checked = preferences.autoSwitchToQwerty,
             onCheckedChange = onAutoSwitchChange,
         )
@@ -1035,7 +1035,7 @@ private fun KeyboardTestSection(
         Spacer(modifier = Modifier.height(14.dp))
 
         Text(
-            text = "Ketuk kolom di bawah untuk menguji ketukan template, tombol Hapus, Auto-Send, dan tombol ABC.",
+            text = "Ketuk kolom di bawah untuk menguji template 1-ketuk, tombol Hapus, Auto-Send, dan perpindahan mode ABC/123.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
